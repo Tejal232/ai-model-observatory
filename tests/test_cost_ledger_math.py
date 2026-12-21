@@ -9,10 +9,10 @@ TABLE = {"gpt-ish": {"prompt": 3e-6, "completion": 6e-6}, "default": {"prompt": 
 
 
 def _llm(model_id="gpt-ish", **over):
-    base = dict(
-        model_id=model_id, request_id="r", model_type=ModelType.LLM,
-        prompt_tokens=1000, completion_tokens=500,
-    )
+    base = {
+        "model_id": model_id, "request_id": "r", "model_type": ModelType.LLM,
+        "prompt_tokens": 1000, "completion_tokens": 500,
+    }
     base.update(over)
     return PredictionEvent(**base)
 

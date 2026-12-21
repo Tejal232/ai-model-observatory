@@ -38,7 +38,7 @@ def test_gradual_ramp_is_monotonic():
     base = np.zeros(100, dtype=float)
     params = CorruptionParams(kind="gradual", t_start=20, t_end=100, magnitude=2.0, ramp_windows=4)
     out = apply_corruption(base.tolist(), params, std=1.0)
-    active = [v for v in out[20:100]]
+    active = list(out[20:100])
     assert active == sorted(active)
 
 
