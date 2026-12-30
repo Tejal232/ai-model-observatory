@@ -33,6 +33,8 @@ class CellMetrics:
     median_ttd_windows: float | None
     n_episodes: int
     low_power: bool  # CI width > 0.3 (evaluation-plan rule)
+    probe_firings: int = 0  # firings inside the exception probe: false alarms, never TPs
+    correct_quiet: int = 0  # probe episodes left un-fired (the plan's covariate-quiet row)
 
 
 @dataclass
@@ -53,6 +55,12 @@ def score_cell(
     total_episodes: int,
     observed_weeks: float,
 ) -> CellMetrics:
+    """TPR over the detector's own episode universe.
+
+    ``total_episodes`` must be the count of episodes the detector is *able* to catch: passing the
+    full corpus makes the exception probe an unconditional miss for a covariate detector (capping
+    TPR below 1.0 even at perfect behaviour) and, worse, hands it TP credit for firing there.
+    """
     tp = sum(len(m.true_positives) for m in matches)
     fa = sum(len(m.false_alarms) for m in matches)
     alerts = tp + fa
@@ -69,4 +77,6 @@ def score_cell(
         median_ttd_windows=sorted(ttds)[len(ttds) // 2] if ttds else None,
         n_episodes=total_episodes,
         low_power=(ci[1] - ci[0]) > 0.3,
+        probe_firings=sum(len(m.probe_firings) for m in matches),
+        correct_quiet=sum(len(m.correct_quiet) for m in matches),
     )
