@@ -23,6 +23,8 @@ from model_observatory.inject_synthetics.ground_truth import Episode
 
 MAGNITUDES = {"small": 0.3, "medium": 0.6, "large": 1.2}
 DRIFT_TYPES = ("sudden", "gradual", "recurring", "label_shift", "anomaly_burst")
+MAGNITUDE_LEVELS = ("small", "medium", "large")
+EPISODE_DURATION_WINDOWS = 12
 
 
 def load_local_csv(path: Path, feature: str, n: int = 100_000) -> np.ndarray:
@@ -35,12 +37,26 @@ def stationary_control(n: int = 50_000, seed: int = 0) -> np.ndarray:
     return np.random.default_rng(seed).normal(loc=0.0, scale=1.0, size=n)
 
 
+def plan_horizon(
+    types: tuple[str, ...] = DRIFT_TYPES,
+    magnitudes: tuple[str, ...] = MAGNITUDE_LEVELS,
+    gap_windows: int = 20,
+    window_size: int = 1000,
+) -> int:
+    """Events needed to place every type x magnitude combination without overlap.
+
+    The episode matrix sets this number, not a caller's guess: `build_episode_plan`
+    spends (gap_windows + episode duration) windows per combination.
+    """
+    return (gap_windows + EPISODE_DURATION_WINDOWS) * window_size * len(types) * len(magnitudes)
+
+
 def build_episode_plan(
     run_id: str,
     stream: str,
     horizon: int,
     types: tuple[str, ...] = DRIFT_TYPES,
-    magnitudes: tuple[str, ...] = ("small", "medium", "large"),
+    magnitudes: tuple[str, ...] = MAGNITUDE_LEVELS,
     feature: str = "f0",
     gap_windows: int = 20,
     window_size: int = 1000,
@@ -49,10 +65,13 @@ def build_episode_plan(
     Episode k occupies [k*spacing, k*spacing + duration)."""
     eps: list[Episode] = []
     combos = [(t, m) for t in types for m in magnitudes]
-    spacing = (gap_windows + 12) * window_size
-    need = spacing * len(combos)
+    spacing = (gap_windows + EPISODE_DURATION_WINDOWS) * window_size
+    need = plan_horizon(types, magnitudes, gap_windows, window_size)
     if need > horizon:
-        raise ValueError(f"horizon {horizon} too short for {len(combos)} non-overlapping episodes")
+        raise ValueError(
+            f"horizon {horizon} too short for {len(combos)} non-overlapping episodes: "
+            f"needs at least {need} events (pass --horizon 0 to size the stream to the matrix)"
+        )
     for i, (t, m) in enumerate(combos):
         start = i * spacing + window_size
         eps.append(
@@ -63,7 +82,7 @@ def build_episode_plan(
                 feature=feature,
                 magnitude=m,
                 t_start=start,
-                t_end=start + 12 * window_size,
+                t_end=start + EPISODE_DURATION_WINDOWS * window_size,
             )
         )
     return eps
@@ -91,16 +110,29 @@ def main() -> None:
     ap.add_argument("--csv", default="", help="optional local CSV with column --feature")
     ap.add_argument("--feature", default="f0")
     ap.add_argument("--run-id", required=True)
-    ap.add_argument("--horizon", type=int, default=50_000)
+    ap.add_argument(
+        "--horizon",
+        type=int,
+        default=0,
+        help="events to generate; 0 (default) sizes the stream to fit the full "
+        "drift-type x magnitude matrix, which is what the episode plan needs",
+    )
     ap.add_argument("--window-size", type=int, default=1000)
     ap.add_argument("--out", default="data/runs")
     args = ap.parse_args()
 
+    horizon = args.horizon if args.horizon > 0 else plan_horizon(window_size=args.window_size)
     if args.csv and Path(args.csv).exists():
-        base = load_local_csv(Path(args.csv), args.feature, args.horizon)
+        base = load_local_csv(Path(args.csv), args.feature, horizon)
+        if len(base) < horizon:
+            raise SystemExit(
+                f"{args.csv}: --feature {args.feature} has {len(base)} usable rows, the "
+                f"{len(DRIFT_TYPES)} x 3 episode plan needs {horizon}; use a larger CSV "
+                "or a smaller --window-size"
+            )
     else:
-        base = stationary_control(args.horizon)
-    episodes = build_episode_plan(args.run_id, args.stream, args.horizon, window_size=args.window_size)
+        base = stationary_control(horizon)
+    episodes = build_episode_plan(args.run_id, args.stream, horizon, window_size=args.window_size)
     corrupted = inject(base, episodes)
     out_dir = Path(args.out) / args.run_id
     out_dir.mkdir(parents=True, exist_ok=True)

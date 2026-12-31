@@ -17,7 +17,11 @@ The differentiator of Model Observatory is that the observability system is itse
 
 **Controls:** clean stationary streams (Gaussian, categorical) and uncorrupted real replay, to measure pure false-alarm rate.
 
-Target corpus size: >= 120 labeled episodes (5 types x 3 magnitudes x 6 streams, pruned for infeasible combos) + >= 1000 clean control windows. Reproducible via seeded RNG; the injection run writes `synthetic_episodes` rows as it replays.
+Target corpus size: 90 labeled episodes (5 types x 3 magnitudes = 15 per stream x 6 streams; pruning infeasible
+combos can only lower this, so a target above 90 is unreachable with this matrix) + >= 1000 clean control windows.
+`make synth` sizes each stream to the matrix it emits - 15 non-overlapping episodes need (20 gap + 12 duration)
+windows x window_size x 15 = 480,000 events - and rejects an explicit `--horizon` shorter than that.
+Reproducible via seeded RNG; the injection run writes `synthetic_episodes` rows as it replays.
 
 ## 2. Detection protocol
 

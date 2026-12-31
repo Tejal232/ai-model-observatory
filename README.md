@@ -120,7 +120,7 @@ Local: `docker compose up` = api + worker + Postgres + Prometheus + Grafana. AWS
 - **Week 1 - Spine.** Schemas, ingest API + SDK, Postgres store, compose stack, Prometheus metrics, heartbeat dead-man. Ship: end-to-end event write on Airline + CreditCard streams; CI green.
 - **Week 2 - Drift engine.** PSI, KS, chi-square/JS, MMD+permutation; reference/sliding windows; unit tests with analytic fixtures. Ship: drift records on real streams, no alerts yet.
 - **Week 3 - Quality, cost, alerts.** Heuristic + judge scorers (with bias checks), cost ledger, alert engine with hysteresis/dedup/cooldown, Grafana dashboards provisioned. Ship: first live dashboards on Covertype + LLM triage replay.
-- **Week 4 - Meta-evaluation.** Injector (sudden/gradual/recurring/label-shift/anomaly-burst, 3 magnitudes, ~120 episodes incl. clean controls), detection matching, scorecard (TPR, FPR/week, TTD, precision@alert), threshold re-selection from measured ROC, retraining-trigger policy, root-cause attribution v1. Ship: detector scorecard doc.
+- **Week 4 - Meta-evaluation.** Injector (sudden/gradual/recurring/label-shift/anomaly-burst, 3 magnitudes, 90 injected episodes over 6 streams + clean control windows), detection matching, scorecard (TPR, FPR/week, TTD, precision@alert), threshold re-selection from measured ROC, retraining-trigger policy, root-cause attribution v1. Ship: detector scorecard doc.
 - **Week 5 - Deploy and soak.** AWS EC2 single-box deploy, 5-day soak on replayed streams, alert-disposition labeling, load test to ~500 events/s target ceiling, harden failure detectors, finalize README/report with target-vs-soak numbers.
 
 ## Repository layout
@@ -149,7 +149,7 @@ ai-model-observatory/
 
 ## Resume bullets
 
-- Built a self-hosted AI observability service (FastAPI, Postgres, Prometheus/Grafana, Docker on AWS free tier) implementing PSI, KS, MMD, chi-square, and Jensen-Shannon drift detectors plus LLM quality/cost scoring from scratch for 6 production-like streams, targeting >=90% drift-detection TPR within 3 windows and >=0.7 precision@alert against 120+ ground-truth injected episodes.
+- Built a self-hosted AI observability service (FastAPI, Postgres, Prometheus/Grafana, Docker on AWS free tier) implementing PSI, KS, MMD, chi-square, and Jensen-Shannon drift detectors plus LLM quality/cost scoring from scratch for 6 production-like streams, targeting >=90% drift-detection TPR within 3 windows and >=0.7 precision@alert against 90 injected ground-truth episodes across 6 streams plus clean controls.
 - Designed a meta-evaluation harness that validates the monitor itself - synthetic sudden/gradual/recurring drift injection with a per-detector false-alarm budget (target <=2/week), measured time-to-detect (target median <=2 windows), seasonality-confusion analysis, and automated root-cause attribution with retraining triggers.
 
 ## Stretch goals
