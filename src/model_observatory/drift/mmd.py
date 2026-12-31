@@ -26,11 +26,21 @@ class MmdResult:
     fired: bool
 
 
-def _kernel(x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
-    """Gaussian + Laplacian mixture, bandwidth from the median heuristic."""
-    d = torch.cdist(x, y) ** 2
-    med = d.median().clamp_min(1e-6)
-    return torch.exp(-d / med) + torch.exp(-d.sqrt() / med.sqrt())
+def _kernel_matrix(z: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """Gram matrix for the pooled sample under ONE bandwidth (median heuristic).
+
+    A single kernel is not a detail: biased MMD^2 = ||mean_embedding(P) -
+    mean_embedding(Q)||^2 only holds when every term uses the same k, and the
+    permutation null is only a null if it scores the same k.
+    """
+    d = torch.cdist(z, z) ** 2
+    off_diag = d[~torch.eye(d.shape[0], dtype=torch.bool, device=d.device)]
+    med = off_diag.median().clamp_min(1e-6)
+    return torch.exp(-d / med) + torch.exp(-d.sqrt() / med.sqrt()), med
+
+
+def _block_mmd2(kzz: torch.Tensor, a: torch.Tensor, b: torch.Tensor) -> float:
+    return float(kzz[a][:, a].mean() + kzz[b][:, b].mean() - 2 * kzz[a][:, b].mean())
 
 
 def mmd_two_sample(
@@ -46,18 +56,18 @@ def mmd_two_sample(
     if n < 2 or m < 2:
         raise ValueError("MMD needs at least two samples per group")
 
-    kxx, kyy, kxy = _kernel(ref, ref), _kernel(cur, cur), _kernel(ref, cur)
-    obs = float(kxx.mean() + kyy.mean() - 2 * kxy.mean())
-
-    # Permutation null: shuffle the concatenated block labels, recompute MMD^2.
     z = torch.cat([ref, cur], dim=0)
-    kzz = _kernel(z, z)
+    kzz, _ = _kernel_matrix(z)
+    obs = _block_mmd2(kzz, torch.arange(n), torch.arange(n, n + m))
+
+    # Permutation null: shuffle the concatenated block labels, recompute MMD^2
+    # against the same Gram matrix.
     gen = torch.Generator().manual_seed(seed)
     count = 0
     for _ in range(n_permutations):
         perm = torch.randperm(n + m, generator=gen)
-        a, b = perm[:n], perm[n:]
-        stat = float(kzz[a][:, a].mean() + kzz[b][:, b].mean() - 2 * kzz[a][:, b].mean())
-        count += int(stat >= obs)
+        count += int(_block_mmd2(kzz, perm[:n], perm[n:]) >= obs)
     p_value = (1 + count) / (1 + n_permutations)
-    return MmdResult(statistic=obs, p_value=p_value, fired=p_value < alpha)
+    # "<=", not "<": the plus-one estimator's smallest attainable p IS 1/(1+n_perm),
+    # so a strict less-than makes the test un-fireable whenever alpha equals that floor.
+    return MmdResult(statistic=obs, p_value=p_value, fired=p_value <= alpha)
